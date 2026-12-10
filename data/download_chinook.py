@@ -47,7 +47,9 @@ def download_chinook(destination: Path, *, force: bool = False) -> Path:
             request = urllib.request.Request(url, headers={"User-Agent": "nl2sql-ollama/1.0"})
             with (
                 urllib.request.urlopen(request, timeout=60) as response,
-                tempfile.NamedTemporaryFile(delete=False, suffix=".db") as handle,
+                tempfile.NamedTemporaryFile(
+                    delete=False, suffix=".db", dir=destination.parent
+                ) as handle,
             ):
                 shutil.copyfileobj(response, handle)
                 temp_path = Path(handle.name)
