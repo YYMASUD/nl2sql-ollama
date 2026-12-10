@@ -1,0 +1,90 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      ollama pull ${LLM_MODEL:-qwen2.5-coder:7b} &&
+      ollama pull ${EMBED_MODEL:-nomic-embed-text}
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: chinook
+      POSTGRES_USER: chinook
+      POSTGRES_PASSWORD: chinook
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/init-chinook.sh:/docker-entrypoint-initdb.d/10-chinook.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chinook -d chinook"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: &app_env
+      DB_URL: postgresql+psycopg2://chinook:chinook@postgres:5432/chinook
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5-coder:7b}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      MAX_ROWS: ${MAX_ROWS:-100}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+      QUERY_TIMEOUT_SECONDS: ${QUERY_TIMEOUT_SECONDS:-10}
+      TOP_K_TABLES: ${TOP_K_TABLES:-5}
+      HIDDEN_COLUMNS: ${HIDDEN_COLUMNS:-password,ssn,credit_card}
+      CHROMA_DIR: /app/data/chroma
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    volumes:
+      - chroma_data:/app/data/chroma
+
+  ui:
+    build: .
+    command:
+      [
+        "streamlit",
+        "run",
+        "ui/streamlit_app.py",
+        "--server.address=0.0.0.0",
+        "--server.port=8501",
+        "--server.headless=true",
+      ]
+    environment: *app_env
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    volumes:
+      - chroma_data:/app/data/chroma
+
+volumes:
+  ollama_data:
+  pg_data:
+  chroma_data:

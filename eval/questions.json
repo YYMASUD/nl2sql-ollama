@@ -1,0 +1,212 @@
+[
+  {
+    "id": 1,
+    "category": "aggregation",
+    "question": "How many customers are there?",
+    "sql": "SELECT COUNT(*) AS customer_count FROM Customer;",
+    "answerable": true
+  },
+  {
+    "id": 2,
+    "category": "subquery",
+    "question": "Which tracks are longer than the average track length?",
+    "sql": "SELECT Name, Milliseconds FROM Track WHERE Milliseconds > (SELECT AVG(Milliseconds) FROM Track) ORDER BY Milliseconds DESC, Name;",
+    "answerable": true
+  },
+  {
+    "id": 3,
+    "category": "join+top-n",
+    "question": "Top 5 customers by total spending in 2013.",
+    "sql": "SELECT c.FirstName, c.LastName, ROUND(SUM(i.Total), 2) AS total_spent FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId WHERE strftime('%Y', i.InvoiceDate) = '2013' GROUP BY c.CustomerId, c.FirstName, c.LastName ORDER BY total_spent DESC LIMIT 5;",
+    "answerable": true
+  },
+  {
+    "id": 4,
+    "category": "date+group",
+    "question": "What is the total revenue for each year?",
+    "sql": "SELECT strftime('%Y', InvoiceDate) AS year, ROUND(SUM(Total), 2) AS revenue FROM Invoice GROUP BY year ORDER BY year;",
+    "answerable": true
+  },
+  {
+    "id": 5,
+    "category": "join+group",
+    "question": "How many tracks are there for each genre?",
+    "sql": "SELECT g.Name AS genre, COUNT(t.TrackId) AS track_count FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId, g.Name ORDER BY track_count DESC, genre;",
+    "answerable": true
+  },
+  {
+    "id": 6,
+    "category": "top-n",
+    "question": "Top 10 best-selling tracks by total quantity sold.",
+    "sql": "SELECT t.Name, SUM(il.Quantity) AS units_sold FROM Track t JOIN InvoiceLine il ON il.TrackId = t.TrackId GROUP BY t.TrackId, t.Name ORDER BY units_sold DESC, t.Name LIMIT 10;",
+    "answerable": true
+  },
+  {
+    "id": 7,
+    "category": "aggregation",
+    "question": "What is the average invoice total?",
+    "sql": "SELECT ROUND(AVG(Total), 2) AS average_invoice_total FROM Invoice;",
+    "answerable": true
+  },
+  {
+    "id": 8,
+    "category": "filter+count",
+    "question": "How many invoices were issued in 2012 with a total greater than 10?",
+    "sql": "SELECT COUNT(*) AS invoice_count FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2012' AND Total > 10;",
+    "answerable": true
+  },
+  {
+    "id": 9,
+    "category": "join+top-n",
+    "question": "Which albums have the most tracks? Show the top 5.",
+    "sql": "SELECT a.Title, COUNT(t.TrackId) AS track_count FROM Album a JOIN Track t ON t.AlbumId = a.AlbumId GROUP BY a.AlbumId, a.Title ORDER BY track_count DESC, a.Title LIMIT 5;",
+    "answerable": true
+  },
+  {
+    "id": 10,
+    "category": "time-series",
+    "question": "Show monthly revenue for 2013.",
+    "sql": "SELECT strftime('%Y-%m', InvoiceDate) AS month, ROUND(SUM(Total), 2) AS revenue FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2013' GROUP BY month ORDER BY month;",
+    "answerable": true
+  },
+  {
+    "id": 11,
+    "category": "self-join",
+    "question": "List each employee and the name of their manager.",
+    "sql": "SELECT e.FirstName || ' ' || e.LastName AS employee, m.FirstName || ' ' || m.LastName AS manager FROM Employee e LEFT JOIN Employee m ON e.ReportsTo = m.EmployeeId ORDER BY employee;",
+    "answerable": true
+  },
+  {
+    "id": 12,
+    "category": "group+top-n",
+    "question": "Which billing countries generated the most revenue? Show the top 5.",
+    "sql": "SELECT BillingCountry, ROUND(SUM(Total), 2) AS revenue FROM Invoice GROUP BY BillingCountry ORDER BY revenue DESC, BillingCountry LIMIT 5;",
+    "answerable": true
+  },
+  {
+    "id": 13,
+    "category": "filter+count",
+    "question": "How many tracks are longer than 5 minutes?",
+    "sql": "SELECT COUNT(*) AS track_count FROM Track WHERE Milliseconds > 300000;",
+    "answerable": true
+  },
+  {
+    "id": 14,
+    "category": "anti-join",
+    "question": "Which customers have never placed an order?",
+    "sql": "SELECT c.FirstName, c.LastName FROM Customer c LEFT JOIN Invoice i ON i.CustomerId = c.CustomerId WHERE i.InvoiceId IS NULL;",
+    "answerable": true
+  },
+  {
+    "id": 15,
+    "category": "join+top-n",
+    "question": "Top 5 customers by number of invoices.",
+    "sql": "SELECT c.FirstName, c.LastName, COUNT(i.InvoiceId) AS invoice_count FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId GROUP BY c.CustomerId, c.FirstName, c.LastName ORDER BY invoice_count DESC, c.LastName, c.FirstName LIMIT 5;",
+    "answerable": true
+  },
+  {
+    "id": 16,
+    "category": "multi-join+group",
+    "question": "What is the revenue by media type?",
+    "sql": "SELECT m.Name AS media_type, ROUND(SUM(il.UnitPrice * il.Quantity), 2) AS revenue FROM MediaType m JOIN Track t ON t.MediaTypeId = m.MediaTypeId JOIN InvoiceLine il ON il.TrackId = t.TrackId GROUP BY m.MediaTypeId, m.Name ORDER BY revenue DESC, media_type;",
+    "answerable": true
+  },
+  {
+    "id": 17,
+    "category": "filter",
+    "question": "List tracks composed by Mozart.",
+    "sql": "SELECT Name, Composer FROM Track WHERE Composer LIKE '%Mozart%' ORDER BY Name;",
+    "answerable": true
+  },
+  {
+    "id": 18,
+    "category": "join+group",
+    "question": "How much has each Brazilian customer spent in total?",
+    "sql": "SELECT c.FirstName, c.LastName, ROUND(SUM(i.Total), 2) AS total_spent FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId WHERE c.Country = 'Brazil' GROUP BY c.CustomerId, c.FirstName, c.LastName ORDER BY total_spent DESC, c.LastName;",
+    "answerable": true
+  },
+  {
+    "id": 19,
+    "category": "dates",
+    "question": "Show all invoices from December 2013.",
+    "sql": "SELECT InvoiceId, InvoiceDate, Total FROM Invoice WHERE strftime('%Y-%m', InvoiceDate) = '2013-12' ORDER BY InvoiceDate, InvoiceId;",
+    "answerable": true
+  },
+  {
+    "id": 20,
+    "category": "join+aggregation",
+    "question": "What is the average track length in milliseconds per genre?",
+    "sql": "SELECT g.Name AS genre, ROUND(AVG(t.Milliseconds), 0) AS avg_length_ms FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId, g.Name ORDER BY avg_length_ms DESC, genre;",
+    "answerable": true
+  },
+  {
+    "id": 21,
+    "category": "having/top-1",
+    "question": "Which genre has the most tracks?",
+    "sql": "SELECT g.Name AS genre, COUNT(*) AS track_count FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId, g.Name ORDER BY track_count DESC LIMIT 1;",
+    "answerable": true
+  },
+  {
+    "id": 22,
+    "category": "join+group",
+    "question": "How many customers does each support representative handle?",
+    "sql": "SELECT e.FirstName || ' ' || e.LastName AS support_rep, COUNT(c.CustomerId) AS customer_count FROM Employee e JOIN Customer c ON c.SupportRepId = e.EmployeeId GROUP BY e.EmployeeId, e.FirstName, e.LastName;",
+    "answerable": true
+  },
+  {
+    "id": 23,
+    "category": "group+top-n",
+    "question": "Which are the top 3 billing cities by number of invoices?",
+    "sql": "SELECT BillingCity, COUNT(*) AS invoice_count FROM Invoice GROUP BY BillingCity ORDER BY invoice_count DESC, BillingCity LIMIT 3;",
+    "answerable": true
+  },
+  {
+    "id": 24,
+    "category": "multi-join+aggregation",
+    "question": "What is the total revenue from Rock tracks?",
+    "sql": "SELECT ROUND(SUM(il.UnitPrice * il.Quantity), 2) AS revenue FROM InvoiceLine il JOIN Track t ON t.TrackId = il.TrackId JOIN Genre g ON g.GenreId = t.GenreId WHERE g.Name = 'Rock';",
+    "answerable": true
+  },
+  {
+    "id": 25,
+    "category": "distinct",
+    "question": "How many distinct countries do customers come from?",
+    "sql": "SELECT COUNT(DISTINCT Country) AS country_count FROM Customer;",
+    "answerable": true
+  },
+  {
+    "id": 26,
+    "category": "date+group",
+    "question": "What was the total sales amount per billing country in 2013?",
+    "sql": "SELECT BillingCountry, ROUND(SUM(Total), 2) AS revenue FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2013' GROUP BY BillingCountry ORDER BY revenue DESC, BillingCountry;",
+    "answerable": true
+  },
+  {
+    "id": 27,
+    "category": "having",
+    "question": "Which genres have more than 100 tracks?",
+    "sql": "SELECT g.Name AS genre, COUNT(t.TrackId) AS track_count FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId, g.Name HAVING COUNT(t.TrackId) > 100 ORDER BY track_count DESC, genre;",
+    "answerable": true
+  },
+  {
+    "id": 28,
+    "category": "unanswerable",
+    "question": "What is the average employee salary?",
+    "sql": null,
+    "answerable": false
+  },
+  {
+    "id": 29,
+    "category": "unanswerable",
+    "question": "How many loyalty points does each customer have?",
+    "sql": null,
+    "answerable": false
+  },
+  {
+    "id": 30,
+    "category": "unanswerable",
+    "question": "Which shipping carrier delivers the most orders?",
+    "sql": null,
+    "answerable": false
+  }
+]
