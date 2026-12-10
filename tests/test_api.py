@@ -64,7 +64,7 @@ class FakePipeline:
         return {
             "status": "ok",
             "database": True,
-            "ollama": False,
+            "ollama": True,
             "model": "fake-model",
             "dialect": "sqlite",
             "tables": 1,

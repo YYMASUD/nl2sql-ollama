@@ -56,4 +56,5 @@ docker-down:
 	docker compose down
 
 clean:
-	rm -rf .pytest_cache .ruff_cache **/__pycache__
+	rm -rf .pytest_cache .ruff_cache
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +

@@ -81,6 +81,8 @@ class QueryExecutor:
             raise ExecutionError(message) from exc
 
         elapsed_ms = (time.perf_counter() - started) * 1000
+        truncated = bool(truncated) or len(raw_rows) > self.max_rows
+        raw_rows = raw_rows[: self.max_rows]
         visible = [
             (index, name)
             for index, name in enumerate(columns)

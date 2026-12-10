@@ -133,14 +133,13 @@ def main() -> None:
         st.caption(settings.db_url)
 
         with st.expander("Schema viewer"):
-            for name in pipeline.schema.table_names:
-                table = pipeline.schema.tables[name]
-                with st.expander(name):
-                    for column in table.columns:
-                        key = "PK" if column.primary_key else ""
-                        st.write(f"`{column.name}` {column.type} {key}".rstrip())
-                    for fk in table.foreign_keys:
-                        st.caption(f"FK {fk.column} → {fk.referred_table}.{fk.referred_column}")
+            selected_table = st.selectbox("Table", pipeline.schema.table_names, key="schema_table")
+            table = pipeline.schema.tables[selected_table]
+            for column in table.columns:
+                key = "PK" if column.primary_key else ""
+                st.write(f"`{column.name}` {column.type} {key}".rstrip())
+            for fk in table.foreign_keys:
+                st.caption(f"FK {fk.column} → {fk.referred_table}.{fk.referred_column}")
 
         st.divider()
         if st.button("Clear chat", use_container_width=True):
@@ -158,8 +157,10 @@ def main() -> None:
         with st.chat_message(message["role"]):
             if message["role"] == "user":
                 st.markdown(message["content"])
-            else:
+            elif message.get("data"):
                 render_answer(message["data"])
+            else:
+                st.markdown(message["content"])
 
     prompt = st.chat_input("e.g. Top 5 customers by total spending in 2013")
     if not prompt:
@@ -178,7 +179,11 @@ def main() -> None:
                     model=selected_model,
                 )
             except Exception as exc:
-                st.error(f"Something went wrong: {exc}")
+                message = f"Something went wrong: {exc}"
+                st.error(message)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": message, "data": None}
+                )
                 return
         render_answer(data)
 

@@ -23,8 +23,8 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     question: str = Field(min_length=1, max_length=4000)
-    session_id: str | None = Field(default=None, max_length=128)
-    model: str | None = Field(default=None, max_length=128)
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    model: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class AskResponse(BaseModel):

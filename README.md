@@ -72,12 +72,17 @@ nl2sql-ollama/
 ├── eval/
 │   ├── questions.json # 30 Chinook questions (27 answerable, 3 not)
 │   └── run_eval.py    # execution accuracy, attempts, latency
-├── tests/             # validator, pipeline (mocked LLM), API
+├── tests/             # validator, executor, pipeline, API, eval comparisons
 ├── data/download_chinook.py
 ├── docker/init-chinook.sh
+├── .env.example
+├── requirements.txt
+├── requirements-dev.txt
+├── pyproject.toml
 ├── Dockerfile
 ├── docker-compose.yml
 ├── Makefile
+├── LICENSE
 └── README.md
 ```
 
@@ -137,7 +142,7 @@ This starts:
 | ------------- | ----- | -------------------------------------------------- |
 | `ollama`      | 11434 | Local model server, models persisted in a volume    |
 | `ollama-init` | –     | Pulls `LLM_MODEL` and `EMBED_MODEL` on first run    |
-| `postgres`    | 5432  | PostgreSQL loaded with the Chinook database         |
+| `postgres`    | –     | PostgreSQL loaded with the Chinook database         |
 | `api`         | 8000  | FastAPI (`/docs` for Swagger)                       |
 | `ui`          | 8501  | Streamlit chat UI                                   |
 
@@ -205,6 +210,10 @@ aggregations, joins, GROUP BY/HAVING, dates, subqueries, top-N and three
 unanswerable questions. Execution accuracy compares result sets ignoring row
 order unless the gold query uses `ORDER BY`, and ignores column names.
 
+The bundled gold SQL is written for SQLite (`strftime`), so run the evaluation
+against the default `data/chinook.db`. The `--db-url` flag is available for
+experiments, but it does not translate the gold SQL to another dialect.
+
 ```bash
 python eval/run_eval.py --models qwen2.5-coder:7b llama3.1:8b
 ```
@@ -252,8 +261,14 @@ Defence in depth, from the outside in:
   connected tables (both directions) so joins are possible without pulling in the
   entire schema transitively.
 - **ChromaDB is optional at runtime.** If Ollama embeddings fail, retrieval falls
-  back to deterministic keyword ranking instead of failing the request. The index
-  is rebuilt automatically when the schema hash changes.
+  back to deterministic keyword ranking instead of failing the request. For
+  databases above the small-schema threshold the index is warmed up at startup
+  and rebuilt when the schema hash changes; warm-up failures are non-fatal and
+  the index is retried lazily on the next query.
+- **Few-shot examples are dialect-aware.** SQLite examples use Chinook's
+  CamelCase names and `strftime`; PostgreSQL examples use the snake_case names and
+  `DATE`/`TO_CHAR` syntax from the PostgreSQL Chinook dump. The system prompt
+  always states the real dialect and schema.
 - **`CANNOT_ANSWER` is not an error.** When the model emits
   `-- CANNOT_ANSWER: <reason>`, the pipeline returns `answerable: false` with the
   reason as the summary and performs no execution.
@@ -264,12 +279,11 @@ Defence in depth, from the outside in:
 - **Mistakes are retried with context.** Validation and execution errors are fed
   back to the model together with the failing SQL, up to `MAX_RETRIES` total
   attempts, while timings are accumulated per stage.
+- **Evaluation uses the real pipeline.** Accuracy is measured end-to-end
+  (retrieval + generation + repair + execution), not by comparing SQL strings.
 - **In-process memory.** Conversation history is intentionally a process-local
   structure (last 5 turns per session); it is not persisted, which keeps the
   assistant stateless on disk. Multiple API workers would each keep their own.
-- **SQLite dialect in few-shots.** The bundled examples use Chinook/SQLite syntax
-  (`strftime`). The system prompt states the actual dialect, and PostgreSQL users
-  can rely on the model adapting; the validator always uses the real dialect.
 - **Chinook is pinned to v1.4.4.** Newer Chinook builds move the sample invoice
   dates to the current years; v1.4.4 keeps the canonical 2009–2013 range that the
   README examples and evaluation questions rely on.
@@ -281,6 +295,8 @@ Defence in depth, from the outside in:
 - Persistent conversation storage (Redis/SQLite) and multi-user sessions
 - Streaming tokens and progress events over SSE/WebSocket
 - Human-in-the-loop query review before execution
+- Dedicated read-only PostgreSQL roles (the compose stack currently relies on
+  transaction-level read-only enforcement plus AST validation)
 - Query caching and a curated “verified query” library
 - Metric/semantic layer so business definitions are reusable
 - Chart rendering with Plotly and exportable results

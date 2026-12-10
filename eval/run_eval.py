@@ -219,6 +219,12 @@ def main() -> int:
 
     settings = defaults.model_copy(update={"db_url": args.db_url})
     print(f"Evaluating {len(questions)} question(s) against {args.db_url}")
+    if "postgres" in args.db_url.lower():
+        print(
+            "Warning: questions.json gold SQL targets SQLite (strftime); "
+            "PostgreSQL gold execution may fail.",
+            file=sys.stderr,
+        )
     print("Executing gold SQL...")
     gold = execute_gold(settings, questions)
 

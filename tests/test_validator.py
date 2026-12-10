@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from app.schema import SchemaInfo
@@ -52,6 +54,10 @@ def test_join_is_allowed(validator: SQLValidator) -> None:
         "CREATE TABLE evil (id INTEGER)",
         "ALTER TABLE Customer ADD COLUMN x TEXT",
         "TRUNCATE TABLE Customer",
+        "ATTACH DATABASE 'evil.db' AS evil",
+        "PRAGMA table_info(Customer)",
+        "GRANT SELECT ON Customer TO evil",
+        "VACUUM",
     ],
 )
 def test_write_statements_are_blocked(validator: SQLValidator, statement: str) -> None:
@@ -100,3 +106,19 @@ def test_schema_public_has_keys_and_samples(schema: SchemaInfo) -> None:
     assert {"Customer", "Invoice", "Employee"} <= names
     assert "Password" not in schema.ddl()
     assert "-- sample:" in schema.ddl()
+
+
+def test_schema_hash_ignores_sample_data(schema: SchemaInfo) -> None:
+    customer = schema.tables["Customer"]
+    changed = replace(customer, sample_rows=())
+    modified = SchemaInfo(dialect=schema.dialect, tables={**schema.tables, "Customer": changed})
+
+    assert modified.hash == schema.hash
+
+
+def test_column_notes_list_keys(schema: SchemaInfo) -> None:
+    notes = schema.column_notes(["Customer", "Invoice"])
+
+    assert "Primary keys:" in notes
+    assert "Customer(CustomerId)" in notes
+    assert "Invoice.CustomerId -> Customer.CustomerId" in notes

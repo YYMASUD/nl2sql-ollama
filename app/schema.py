@@ -135,9 +135,45 @@ class SchemaInfo:
 
     @property
     def hash(self) -> str:
-        """Stable hash of the schema, used to invalidate the vector index."""
-        payload = f"{self.dialect}\n{self.ddl()}".encode()
-        return hashlib.sha256(payload).hexdigest()
+        """Stable hash of the schema structure, used to invalidate the index.
+
+        Sample row values deliberately do not participate: data changes should
+        not force a ChromaDB rebuild.
+        """
+        payload = "\n".join(
+            [self.dialect, *(self.table_ddl(self.tables[name]) for name in self.table_names)]
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+    def column_notes(self, table_names: Iterable[str] | None = None, max_items: int = 40) -> str:
+        """Summarise primary and foreign keys for prompt ``Column notes``."""
+        names = list(table_names) if table_names is not None else self.table_names
+        primary_keys: list[str] = []
+        foreign_keys: list[str] = []
+        for name in names:
+            table = self.find_table(name)
+            if table is None:
+                continue
+            pk_columns = [column.name for column in table.columns if column.primary_key]
+            if pk_columns:
+                primary_keys.append(f"{table.name}({', '.join(pk_columns)})")
+            foreign_keys.extend(
+                f"{table.name}.{fk.column} -> {fk.referred_table}.{fk.referred_column}"
+                for fk in table.foreign_keys
+            )
+
+        lines: list[str] = []
+        if primary_keys:
+            lines.append("Primary keys: " + "; ".join(primary_keys))
+        if foreign_keys:
+            shown = foreign_keys[:max_items]
+            suffix = (
+                f"; ... (+{len(foreign_keys) - len(shown)} more)"
+                if len(foreign_keys) > len(shown)
+                else ""
+            )
+            lines.append("Foreign keys: " + "; ".join(shown) + suffix)
+        return "\n".join(lines)
 
     def public(self) -> dict[str, Any]:
         """JSON-safe schema representation (hidden columns already removed)."""

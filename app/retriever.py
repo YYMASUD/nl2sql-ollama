@@ -64,6 +64,22 @@ class SchemaRetriever:
         selected = tables if tables is not None else self.tables_for(question)
         return self.schema.ddl(selected)
 
+    def warm_up(self) -> None:
+        """Build or validate the vector index at application startup.
+
+        Small schemas use the full DDL and need no index. Failures are logged
+        and deliberately non-fatal: retrieval can still fall back to keywords,
+        and the index will be rebuilt lazily on the next query.
+        """
+        if len(self.schema.tables) <= self.settings.full_schema_table_limit:
+            return
+        try:
+            collection = self._ensure_index()
+            logger.info("Schema index ready (%d tables)", collection.count())
+        except Exception as exc:
+            logger.warning("Schema index warm-up failed (%s); using lazy fallback", exc)
+            logger.debug("Schema index warm-up traceback", exc_info=True)
+
     # ------------------------------------------------------------------
     # Embedding index
     # ------------------------------------------------------------------

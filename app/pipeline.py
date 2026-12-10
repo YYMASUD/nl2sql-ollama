@@ -79,6 +79,10 @@ class NL2SQLPipeline:
         self.retriever = retriever or SchemaRetriever(self.schema, self.llm, self.settings)
         self.memory = memory or ConversationMemory(self.settings.history_turns)
 
+        warm_up = getattr(self.retriever, "warm_up", None)
+        if callable(warm_up):
+            warm_up()
+
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
@@ -110,6 +114,7 @@ class NL2SQLPipeline:
         stage = time.perf_counter()
         tables = self.retriever.tables_for(question)
         schema_context = self.retriever.context_for(question, tables)
+        column_notes = self.schema.column_notes(tables)
         timings["retrieval_ms"] = _elapsed_ms(stage)
         logger.info("Question: %s (tables: %s)", question, ", ".join(tables))
 
@@ -124,6 +129,7 @@ class NL2SQLPipeline:
             dialect=self.dialect,
             today=today,
             max_rows=self.settings.max_rows,
+            column_notes=column_notes,
             history=history,
         )
 
@@ -142,6 +148,7 @@ class NL2SQLPipeline:
                         max_rows=self.settings.max_rows,
                         previous_sql=sql or "",
                         error=last_error or "Unknown error",
+                        column_notes=column_notes,
                         history=history,
                     )
                     raw = self.llm.chat(fix_messages, model=model)
@@ -235,7 +242,7 @@ class NL2SQLPipeline:
         database_ok = check_connection(self.engine)
         ollama_ok = self.llm.is_available()
         return {
-            "status": "ok" if database_ok else "degraded",
+            "status": "ok" if database_ok and ollama_ok else "degraded",
             "database": database_ok,
             "ollama": ollama_ok,
             "model": self.settings.llm_model,

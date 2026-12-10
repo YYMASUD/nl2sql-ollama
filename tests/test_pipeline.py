@@ -7,6 +7,8 @@ from collections.abc import Sequence
 import pytest
 
 from app.config import Settings
+from app.db import make_engine
+from app.executor import ExecutionError, QueryExecutor
 from app.llm import LLMError
 from app.pipeline import NL2SQLPipeline
 
@@ -178,3 +180,57 @@ def test_health_reports_database(make_pipeline) -> None:
     assert health["database"] is True
     assert health["status"] == "ok"
     assert health["tables"] == 3
+
+
+def test_health_is_degraded_without_ollama(make_pipeline) -> None:
+    llm = FakeLLM(["```sql\nSELECT 1\n```"])
+    llm.is_available = lambda: False  # type: ignore[method-assign]
+    pipeline = make_pipeline(llm)
+
+    health = pipeline.health()
+
+    assert health["database"] is True
+    assert health["ollama"] is False
+    assert health["status"] == "degraded"
+
+
+def test_prompt_contains_schema_and_column_notes(make_pipeline) -> None:
+    llm = FakeLLM(["```sql\nSELECT COUNT(*) AS n FROM Customer\n```"])
+    pipeline = make_pipeline(llm)
+
+    pipeline.ask("How many customers?")
+
+    system_prompt = llm.calls[0][0]["content"]
+    assert "### Column notes" in system_prompt
+    assert "Primary keys:" in system_prompt
+    assert "Customer.SupportRepId -> Employee.EmployeeId" in system_prompt
+    assert "Invoice.CustomerId -> Customer.CustomerId" in system_prompt
+
+
+def test_executor_caps_rows_and_marks_truncated(settings: Settings) -> None:
+    engine = make_engine(settings.db_url, read_only=True)
+    try:
+        result = QueryExecutor(engine, max_rows=2).execute(
+            "SELECT CustomerId FROM Customer ORDER BY CustomerId"
+        )
+    finally:
+        engine.dispose()
+
+    assert result.row_count == 2
+    assert len(result.rows) == 2
+    assert result.rows == [[1], [2]]
+    assert result.truncated is True
+
+
+def test_executor_enforces_timeout(settings: Settings) -> None:
+    engine = make_engine(settings.db_url, read_only=True)
+    sql = (
+        "WITH RECURSIVE cnt(x) AS ("
+        "SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 100000000"
+        ") SELECT COUNT(*) FROM cnt"
+    )
+    try:
+        with pytest.raises(ExecutionError, match="timeout"):
+            QueryExecutor(engine, timeout_seconds=0.05).execute(sql)
+    finally:
+        engine.dispose()

@@ -9,7 +9,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-FEW_SHOT_EXAMPLES: tuple[dict[str, str], ...] = (
+SQLITE_FEW_SHOTS: tuple[dict[str, str], ...] = (
     {
         "question": "How many customers are there?",
         "sql": "SELECT COUNT(*) AS customer_count\nFROM Customer;",
@@ -44,6 +44,55 @@ FEW_SHOT_EXAMPLES: tuple[dict[str, str], ...] = (
     },
 )
 
+# The PostgreSQL Chinook dump uses lower-case, snake_case identifiers, so the
+# few-shot examples must not suggest the SQLite CamelCase names.
+POSTGRES_FEW_SHOTS: tuple[dict[str, str], ...] = (
+    {
+        "question": "How many customers are there?",
+        "sql": "SELECT COUNT(*) AS customer_count\nFROM customer;",
+    },
+    {
+        "question": "Top 5 customers by total spending in 2013",
+        "sql": (
+            "SELECT c.first_name || ' ' || c.last_name AS customer_name,\n"
+            "       ROUND(SUM(i.total), 2) AS total_spent\n"
+            "FROM customer AS c\n"
+            "JOIN invoice AS i ON i.customer_id = c.customer_id\n"
+            "WHERE i.invoice_date >= DATE '2013-01-01'\n"
+            "  AND i.invoice_date < DATE '2014-01-01'\n"
+            "GROUP BY c.customer_id, c.first_name, c.last_name\n"
+            "ORDER BY total_spent DESC\n"
+            "LIMIT 5;"
+        ),
+    },
+    {
+        "question": "Monthly revenue in 2013",
+        "sql": (
+            "SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month,\n"
+            "       ROUND(SUM(total), 2) AS revenue\n"
+            "FROM invoice\n"
+            "WHERE invoice_date >= DATE '2013-01-01'\n"
+            "  AND invoice_date < DATE '2014-01-01'\n"
+            "GROUP BY month\n"
+            "ORDER BY month;"
+        ),
+    },
+    {
+        "question": "What is the average employee salary?",
+        "sql": "-- CANNOT_ANSWER: the schema has no salary column on employee.",
+    },
+)
+
+# Backwards-compatible alias; the SQLite set remains the canonical example bank.
+FEW_SHOT_EXAMPLES = SQLITE_FEW_SHOTS
+
+
+def few_shots_for(dialect: str) -> tuple[dict[str, str], ...]:
+    """Return dialect-appropriate Chinook few-shot examples."""
+    if dialect.lower().startswith("postgres"):
+        return POSTGRES_FEW_SHOTS
+    return SQLITE_FEW_SHOTS
+
 
 def sql_system_prompt(
     *,
@@ -51,6 +100,7 @@ def sql_system_prompt(
     today: str,
     schema_context: str,
     max_rows: int,
+    column_notes: str = "",
     include_followup: bool = False,
 ) -> str:
     """Build the SQL-generation system prompt for the target dialect."""
@@ -62,6 +112,11 @@ def sql_system_prompt(
             "Use the previous question/SQL pairs in this conversation to resolve references, "
             "but always return one complete, standalone SQL query.\n"
         )
+    notes = column_notes.strip() or (
+        "- Use column names exactly as written in the schema; identifiers ending in "
+        "_id or Id are keys.\n"
+        "- Join only through the foreign keys declared in the schema."
+    )
 
     return f"""You are a senior data analyst and SQL expert.
 Translate the user's natural-language question into ONE read-only SQL query.
@@ -71,6 +126,9 @@ Today's date: {today}
 
 ### Schema
 {schema_context}
+
+### Column notes
+{notes}
 {followup}
 ### Rules
 1. Return exactly one statement that starts with SELECT or WITH.
@@ -93,6 +151,7 @@ def build_sql_messages(
     dialect: str,
     today: str,
     max_rows: int,
+    column_notes: str = "",
     history: Sequence[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     """Build system, few-shot, history and user messages for SQL generation."""
@@ -104,11 +163,12 @@ def build_sql_messages(
                 today=today,
                 schema_context=schema_context,
                 max_rows=max_rows,
+                column_notes=column_notes,
                 include_followup=bool(history),
             ),
         }
     ]
-    for example in FEW_SHOT_EXAMPLES:
+    for example in few_shots_for(dialect):
         messages.append({"role": "user", "content": example["question"]})
         messages.append({"role": "assistant", "content": f"```sql\n{example['sql']}\n```"})
     for turn in history or []:
@@ -127,6 +187,7 @@ def build_fix_messages(
     max_rows: int,
     previous_sql: str,
     error: str,
+    column_notes: str = "",
     history: Sequence[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     """Build a repair conversation that includes the failing SQL and error."""
@@ -136,6 +197,7 @@ def build_fix_messages(
         dialect=dialect,
         today=today,
         max_rows=max_rows,
+        column_notes=column_notes,
         history=history,
     )
     messages.append({"role": "assistant", "content": f"```sql\n{previous_sql.strip()}\n```"})

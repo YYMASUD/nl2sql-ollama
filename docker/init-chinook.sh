@@ -9,9 +9,10 @@ echo "Downloading Chinook PostgreSQL dump..."
 wget -qO "$TMP_FILE" "$URL"
 
 echo "Loading Chinook into PostgreSQL..."
-# The dump creates the chinook database and reconnects with \c, so run it from
-# the maintenance database as the configured superuser role.
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -f "$TMP_FILE"
+# The pinned v1.4.4 dump contains only CREATE TABLE/INSERT statements (unlike
+# newer dumps, which create a database and reconnect with \c). Load it into the
+# database created by the official postgres entrypoint.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f "$TMP_FILE"
 
 rm -f "$TMP_FILE"
 echo "Chinook loaded."
