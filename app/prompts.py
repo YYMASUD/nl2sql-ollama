@@ -18,9 +18,10 @@ SQLITE_FEW_SHOTS: tuple[dict[str, str], ...] = (
         "question": "Top 5 customers by total spending in 2013",
         "sql": (
             "SELECT c.FirstName || ' ' || c.LastName AS customer_name,\n"
-            "       ROUND(SUM(i.Total), 2) AS total_spent\n"
+            "       ROUND(SUM(il.UnitPrice * il.Quantity), 2) AS total_spent\n"
             "FROM Customer AS c\n"
             "JOIN Invoice AS i ON i.CustomerId = c.CustomerId\n"
+            "JOIN InvoiceLine AS il ON il.InvoiceId = i.InvoiceId\n"
             "WHERE strftime('%Y', i.InvoiceDate) = '2013'\n"
             "GROUP BY c.CustomerId, c.FirstName, c.LastName\n"
             "ORDER BY total_spent DESC\n"
@@ -55,9 +56,10 @@ POSTGRES_FEW_SHOTS: tuple[dict[str, str], ...] = (
         "question": "Top 5 customers by total spending in 2013",
         "sql": (
             "SELECT c.first_name || ' ' || c.last_name AS customer_name,\n"
-            "       ROUND(SUM(i.total), 2) AS total_spent\n"
+            "       ROUND(SUM(il.unit_price * il.quantity), 2) AS total_spent\n"
             "FROM customer AS c\n"
             "JOIN invoice AS i ON i.customer_id = c.customer_id\n"
+            "JOIN invoice_line AS il ON il.invoice_id = i.invoice_id\n"
             "WHERE i.invoice_date >= DATE '2013-01-01'\n"
             "  AND i.invoice_date < DATE '2014-01-01'\n"
             "GROUP BY c.customer_id, c.first_name, c.last_name\n"
